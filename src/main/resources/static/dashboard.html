@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traffic Analyzer Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #111;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        header h1 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            color: #fff;
+            letter-spacing: 0.5px;
+        }
+
+        header p {
+            margin-top: 0.4rem;
+            font-size: 0.85rem;
+            color: #888;
+        }
+
+        /* ── Summary Cards ── */
+        .summary {
+            display: flex;
+            gap: 1.2rem;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: #1a1a2e;
+            border: 1px solid #2a2a3e;
+            border-radius: 10px;
+            padding: 1.2rem 2rem;
+            min-width: 180px;
+            text-align: center;
+            transition: transform 0.15s;
+        }
+
+        .card:hover { transform: translateY(-2px); }
+
+        .card .value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .card .label {
+            font-size: 0.8rem;
+            color: #888;
+            margin-top: 0.3rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .card.requests .value { color: #60a5fa; }
+        .card.latency  .value { color: #fbbf24; }
+        .card.endpoints .value { color: #a78bfa; }
+        .card.errors .value { color: #f87171; }
+
+        /* ── Charts Grid ── */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            max-width: 1100px;
+            margin: 0 auto 2rem auto;
+        }
+
+        .chart-card {
+            background: #1a1a2e;
+            border: 1px solid #2a2a3e;
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+
+        .chart-card.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .chart-card h3 {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #aaa;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 280px;
+        }
+
+        .chart-container.doughnut {
+            height: 260px;
+            max-width: 320px;
+            margin: 0 auto;
+        }
+
+        /* ── Table ── */
+        .table-wrapper {
+            max-width: 1100px;
+            margin: 0 auto;
+            overflow-x: auto;
+        }
+
+        .section-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #aaa;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 0.8rem;
+            text-align: center;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        thead th {
+            background: #1a1a2e;
+            color: #aaa;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            padding: 0.9rem 1.2rem;
+            text-align: left;
+            border-bottom: 2px solid #2a2a3e;
+        }
+
+        tbody td {
+            padding: 0.85rem 1.2rem;
+            font-size: 0.95rem;
+            border-bottom: 1px solid #1e1e2e;
+        }
+
+        tbody tr:nth-child(odd) { background: #161625; }
+        tbody tr:nth-child(even) { background: #1a1a2e; }
+        tbody tr:hover { background: #22223a; }
+
+        td.endpoint {
+            font-family: 'Courier New', monospace;
+            font-weight: 600;
+            color: #e0e0e0;
+        }
+
+        td.requests { color: #60a5fa; font-weight: 600; }
+
+        td.latency-green  { color: #34d399; font-weight: 600; }
+        td.latency-orange { color: #fbbf24; font-weight: 600; }
+        td.latency-red    { color: #f87171; font-weight: 600; }
+
+        .latency-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+
+        .dot-green  { background: #34d399; }
+        .dot-orange { background: #fbbf24; }
+        .dot-red    { background: #f87171; }
+
+        td.error-rate { font-weight: 600; }
+
+        /* ── Refresh Indicator ── */
+        .refresh-bar {
+            text-align: center;
+            margin-top: 1.5rem;
+            font-size: 0.78rem;
+            color: #555;
+        }
+
+        .refresh-bar .dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background: #34d399;
+            border-radius: 50%;
+            margin-right: 6px;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: #555;
+            font-size: 0.95rem;
+        }
+
+        @media (max-width: 768px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            body { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>📊 Traffic Analyzer Dashboard</h1>
+    <p>Live metrics from reverse proxy — auto-refreshes every 3 seconds</p>
+</header>
+
+<!-- Summary Cards -->
+<div class="summary">
+    <div class="card requests">
+        <div class="value" id="totalRequests">—</div>
+        <div class="label">Total Requests</div>
+    </div>
+    <div class="card latency">
+        <div class="value" id="avgSystemLatency">—</div>
+        <div class="label">Avg System Latency</div>
+    </div>
+    <div class="card endpoints">
+        <div class="value" id="totalEndpoints">—</div>
+        <div class="label">Total Endpoints</div>
+    </div>
+    <div class="card errors">
+        <div class="value" id="overallErrorRate">—</div>
+        <div class="label">Overall Error Rate</div>
+    </div>
+</div>
+
+<!-- Charts -->
+<div class="charts-grid">
+
+    <!-- Request Count Bar Chart -->
+    <div class="chart-card">
+        <h3>Requests per Endpoint</h3>
+        <div class="chart-container">
+            <canvas id="requestsChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Latency Bar Chart -->
+    <div class="chart-card">
+        <h3>Average Latency (ms)</h3>
+        <div class="chart-container">
+            <canvas id="latencyChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Error Rate Doughnut -->
+    <div class="chart-card">
+        <h3>Error Rate by Endpoint</h3>
+        <div class="chart-container doughnut">
+            <canvas id="errorChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Latency Distribution Horizontal Bar -->
+    <div class="chart-card">
+        <h3>Latency Health</h3>
+        <div class="chart-container">
+            <canvas id="healthChart"></canvas>
+        </div>
+    </div>
+
+</div>
+
+<!-- Metrics Table -->
+<div class="table-wrapper">
+    <div class="section-title">Endpoint Details</div>
+    <table>
+        <thead>
+            <tr>
+                <th>Endpoint</th>
+                <th>Requests</th>
+                <th>Avg Latency (ms)</th>
+                <th>Error Rate</th>
+            </tr>
+        </thead>
+        <tbody id="metricsBody">
+            <tr><td colspan="4" class="empty-state">Loading metrics…</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="refresh-bar">
+    <span class="dot"></span> Live — last updated <span id="lastUpdated">—</span>
+</div>
+
+<script>
+    // ── Color palette ──
+    var COLORS = ['#60a5fa','#a78bfa','#34d399','#fbbf24','#f87171','#f472b6','#38bdf8','#fb923c','#4ade80','#e879f9'];
+
+    function getColor(i) { return COLORS[i % COLORS.length]; }
+
+    function latencyBarColor(ms) {
+        if (ms < 100)  return '#34d399';
+        if (ms <= 300) return '#fbbf24';
+        return '#f87171';
+    }
+
+    function latencyClass(ms) {
+        if (ms < 100)  return 'green';
+        if (ms <= 300) return 'orange';
+        return 'red';
+    }
+
+    // ── Chart defaults ──
+    Chart.defaults.color = '#aaa';
+    Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+    Chart.defaults.plugins.legend.labels.boxWidth = 12;
+
+    var gridLineColor = 'rgba(255,255,255,0.06)';
+
+    // ── Create Charts ──
+    var requestsChart = new Chart(document.getElementById('requestsChart'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ label: 'Requests', data: [], backgroundColor: [], borderRadius: 6, borderSkipped: false }] },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { display: false }, ticks: { color: '#888', font: { size: 11 } } },
+                y: { beginAtZero: true, grid: { color: gridLineColor }, ticks: { color: '#888', precision: 0 } }
+            }
+        }
+    });
+
+    var latencyChart = new Chart(document.getElementById('latencyChart'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ label: 'Avg Latency (ms)', data: [], backgroundColor: [], borderRadius: 6, borderSkipped: false }] },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) { return ctx.parsed.y + ' ms'; }
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { display: false }, ticks: { color: '#888', font: { size: 11 } } },
+                y: { beginAtZero: true, grid: { color: gridLineColor }, ticks: { color: '#888', callback: function(v) { return v + ' ms'; } } }
+            }
+        }
+    });
+
+    var errorChart = new Chart(document.getElementById('errorChart'), {
+        type: 'doughnut',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 0, hoverOffset: 8 }] },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+                legend: { position: 'bottom', labels: { padding: 14, font: { size: 11 } } },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) { return ctx.label + ': ' + ctx.parsed.toFixed(1) + '%'; }
+                    }
+                }
+            }
+        }
+    });
+
+    var healthChart = new Chart(document.getElementById('healthChart'), {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [
+                { label: 'Fast (< 100ms)', data: [], backgroundColor: '#34d399', borderRadius: 4, borderSkipped: false },
+                { label: 'Medium (100-300ms)', data: [], backgroundColor: '#fbbf24', borderRadius: 4, borderSkipped: false },
+                { label: 'Slow (> 300ms)', data: [], backgroundColor: '#f87171', borderRadius: 4, borderSkipped: false }
+            ]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom', labels: { padding: 14, font: { size: 11 } } },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) { return ctx.dataset.label + ': ' + ctx.parsed.x + ' req'; }
+                    }
+                }
+            },
+            scales: {
+                x: { stacked: true, beginAtZero: true, grid: { color: gridLineColor }, ticks: { color: '#888', precision: 0 } },
+                y: { stacked: true, grid: { display: false }, ticks: { color: '#888', font: { size: 11 } } }
+            }
+        }
+    });
+
+    // ── Fetch & Update ──
+    function fetchMetrics() {
+        fetch('/metrics')
+            .then(function (res) { return res.json(); })
+            .then(function (metrics) {
+                var tbody = document.getElementById('metricsBody');
+
+                if (!metrics || metrics.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No traffic recorded yet. Send requests through <code>/proxy/**</code> to begin.</td></tr>';
+                    document.getElementById('totalRequests').textContent = '0';
+                    document.getElementById('avgSystemLatency').textContent = '0 ms';
+                    document.getElementById('totalEndpoints').textContent = '0';
+                    document.getElementById('overallErrorRate').textContent = '0%';
+                    updateTimestamp();
+                    return;
+                }
+
+                // Sort by request count descending
+                metrics.sort(function (a, b) { return b.requestCount - a.requestCount; });
+
+                // ── Summary ──
+                var totalReqs = 0;
+                var weightedLatency = 0;
+                var totalErrors = 0;
+
+                metrics.forEach(function (m) {
+                    totalReqs += m.requestCount;
+                    weightedLatency += m.avgLatency * m.requestCount;
+                    totalErrors += m.errorRate * m.requestCount;
+                });
+
+                var avgSysLatency = totalReqs > 0 ? (weightedLatency / totalReqs) : 0;
+                var overallError = totalReqs > 0 ? (totalErrors / totalReqs * 100) : 0;
+
+                document.getElementById('totalRequests').textContent = totalReqs.toLocaleString();
+                document.getElementById('avgSystemLatency').textContent = Math.round(avgSysLatency) + ' ms';
+                document.getElementById('totalEndpoints').textContent = metrics.length;
+                document.getElementById('overallErrorRate').textContent = overallError.toFixed(1) + '%';
+
+                // ── Chart data ──
+                var labels = metrics.map(function (m) { return m.endpoint; });
+                var reqData = metrics.map(function (m) { return m.requestCount; });
+                var latData = metrics.map(function (m) { return Math.round(m.avgLatency); });
+                var errData = metrics.map(function (m) { return +(m.errorRate * 100).toFixed(1); });
+
+                // Requests chart
+                requestsChart.data.labels = labels;
+                requestsChart.data.datasets[0].data = reqData;
+                requestsChart.data.datasets[0].backgroundColor = labels.map(function (_, i) { return getColor(i); });
+                requestsChart.update('none');
+
+                // Latency chart — color by speed
+                latencyChart.data.labels = labels;
+                latencyChart.data.datasets[0].data = latData;
+                latencyChart.data.datasets[0].backgroundColor = latData.map(function (ms) { return latencyBarColor(ms); });
+                latencyChart.update('none');
+
+                // Error doughnut
+                var hasErrors = errData.some(function (e) { return e > 0; });
+                if (hasErrors) {
+                    errorChart.data.labels = labels;
+                    errorChart.data.datasets[0].data = errData;
+                    errorChart.data.datasets[0].backgroundColor = labels.map(function (_, i) { return getColor(i); });
+                } else {
+                    errorChart.data.labels = ['No Errors'];
+                    errorChart.data.datasets[0].data = [100];
+                    errorChart.data.datasets[0].backgroundColor = ['#34d399'];
+                }
+                errorChart.update('none');
+
+                // Health chart — stacked bar showing fast/medium/slow per endpoint
+                var fast = [], medium = [], slow = [];
+                metrics.forEach(function (m) {
+                    var lat = m.avgLatency;
+                    if (lat < 100)       { fast.push(m.requestCount); medium.push(0); slow.push(0); }
+                    else if (lat <= 300) { fast.push(0); medium.push(m.requestCount); slow.push(0); }
+                    else                 { fast.push(0); medium.push(0); slow.push(m.requestCount); }
+                });
+                healthChart.data.labels = labels;
+                healthChart.data.datasets[0].data = fast;
+                healthChart.data.datasets[1].data = medium;
+                healthChart.data.datasets[2].data = slow;
+                healthChart.update('none');
+
+                // ── Table Rows ──
+                var html = '';
+                metrics.forEach(function (m) {
+                    var color = latencyClass(m.avgLatency);
+                    var errorPct = (m.errorRate * 100).toFixed(1);
+                    var errorColor = m.errorRate > 0.05 ? '#f87171' : m.errorRate > 0 ? '#fbbf24' : '#34d399';
+
+                    html += '<tr>'
+                        + '<td class="endpoint">' + m.endpoint + '</td>'
+                        + '<td class="requests">' + m.requestCount.toLocaleString() + '</td>'
+                        + '<td class="latency-' + color + '">'
+                        +   '<span class="latency-dot dot-' + color + '"></span>'
+                        +   Math.round(m.avgLatency) + ' ms'
+                        + '</td>'
+                        + '<td class="error-rate" style="color:' + errorColor + '">' + errorPct + '%</td>'
+                        + '</tr>';
+                });
+
+                tbody.innerHTML = html;
+                updateTimestamp();
+            })
+            .catch(function (err) {
+                console.error('Failed to fetch metrics:', err);
+            });
+    }
+
+    function updateTimestamp() {
+        var now = new Date();
+        var h = String(now.getHours()).padStart(2, '0');
+        var m = String(now.getMinutes()).padStart(2, '0');
+        var s = String(now.getSeconds()).padStart(2, '0');
+        document.getElementById('lastUpdated').textContent = h + ':' + m + ':' + s;
+    }
+
+    // Initial fetch + auto-refresh every 3 seconds
+    fetchMetrics();
+    setInterval(fetchMetrics, 3000);
+</script>
+
+</body>
+</html>
+
